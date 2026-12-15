@@ -1,4 +1,4 @@
-# Scrapes MesSéances every morning and publishes the map on GitHub Pages.
+# Scrapes MesSéances every morning (and on each push to main) and publishes the map on GitHub Pages.
 # MongoDB is skipped here: no MONGODB_URI is set, so main.py only builds the files.
 
 name: Scrape and publish the map
@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: "0 5 * * *"   # every day at 05:00 UTC
   workflow_dispatch:       # "Run workflow" button in the Actions tab
+  push:
+    branches: [main]       # rebuild as soon as a change lands on main
 
 permissions:
   contents: read
