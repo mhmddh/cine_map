@@ -105,6 +105,9 @@ TEMPLATE = r"""<!DOCTYPE html>
   .t { display: inline-block; margin: 2px 3px 2px 0; padding: 1px 6px; border-radius: 4px; background: #fdeef3; color: #a61e4d; font-size: 12px; text-decoration: none; }
   a.t:hover { background: #d6336c; color: #fff; }
   .t small { opacity: .75; }
+  .leaflet-bar a.locate { font-size: 16px; cursor: pointer; }
+  .leaflet-bar a.locate.busy { opacity: .5; cursor: progress; }
+  #where { margin-top: 6px; }
   @media (max-width: 700px) {
     body { flex-direction: column; }
     #side { width: auto; height: 45vh; border-right: 0; border-bottom: 1px solid #ddd; }
@@ -129,6 +132,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     <select id="lang"><option value="">All languages</option></select>
     <button id="reset" type="button">Reset filters</button>
     <div id="stats"></div>
+    <div id="where" class="muted"></div>
   </div>
   <div id="card" hidden></div>
   <div id="list-title" class="muted">Cinemas, by number of showtimes. Click one to see it on the map.</div>
@@ -208,6 +212,66 @@ function start() {
   const markers = new Map();
   let byCinema = new Map();   // cinema -> its showtimes that match the filters
 
+  // ---- the visitor's location (asked only when they click the button)
+  const me = L.layerGroup().addTo(map);   // kept apart so update() never clears it
+  let here = null;                        // L.LatLng once found
+  const metres = ci => here ? here.distanceTo([C[ci][4], C[ci][5]]) : null;
+  const distLabel = ci => {
+    const d = metres(ci);
+    return d === null ? "" : d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`;
+  };
+
+  const locateBtn = (() => {
+    const Locate = L.Control.extend({
+      options: { position: "topleft" },
+      onAdd() {
+        const box = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+        const a = L.DomUtil.create("a", "locate", box);
+        a.href = "#"; a.title = "Show my location"; a.setAttribute("role", "button");
+        a.setAttribute("aria-label", "Show my location"); a.textContent = "📍";
+        L.DomEvent.disableClickPropagation(box);
+        L.DomEvent.on(a, "click", e => { L.DomEvent.preventDefault(e); locate(); });
+        return box;
+      },
+    });
+    const control = new Locate().addTo(map);
+    return control.getContainer().querySelector("a");
+  })();
+
+  function locate() {
+    if (!navigator.geolocation) { $("where").textContent = "Your browser cannot share its location."; return; }
+    locateBtn.classList.add("busy");
+    $("where").textContent = "Finding your location…";
+    map.locate({ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+
+  map.on("locationfound", e => {
+    locateBtn.classList.remove("busy");
+    here = e.latlng;
+    me.clearLayers();
+    L.circle(here, { radius: e.accuracy, color: "#1a73e8", weight: 1, fillOpacity: 0.08, interactive: false }).addTo(me);
+    L.circleMarker(here, { radius: 7, color: "#fff", weight: 2, fillColor: "#1a73e8", fillOpacity: 1 })
+      .bindTooltip("You are here", { direction: "top" }).addTo(me);
+    update(false);
+    // Show the visitor and the nearest cinema that matches the filters.
+    let nearest = null;
+    for (const ci of markers.keys()) if (nearest === null || metres(ci) < metres(nearest)) nearest = ci;
+    if (nearest === null) {
+      map.setView(here, 14);
+      $("where").textContent = "Showing your location.";
+    } else {
+      map.fitBounds(L.latLngBounds([here, markers.get(nearest).getLatLng()]).pad(0.3), { maxZoom: 15 });
+      $("where").textContent = `Nearest cinema: ${C[nearest][0]} (${distLabel(nearest)}).`;
+    }
+  });
+
+  map.on("locationerror", e => {
+    locateBtn.classList.remove("busy");
+    $("where").textContent = e.code === 1
+      ? "Location blocked. Allow it for this site in your browser to see the cinemas near you."
+      : "Could not find your location. Please try again.";
+  });
+
   function update(fitToMovie) {
     map.closePopup();
     const found = searchMovies();
@@ -237,7 +301,8 @@ function start() {
         radius: Math.min(18, 5 + Math.sqrt(rows.length)),
         color: "#fff", weight: 1.5, fillColor: "#d6336c", fillOpacity: 0.85,
       })
-        .bindTooltip(`<b>${esc(c[0])}</b><br>${plural(films, "movie")}, ${plural(rows.length, "showtime")}`,
+        .bindTooltip(`<b>${esc(c[0])}</b><br>${plural(films, "movie")}, ${plural(rows.length, "showtime")}` +
+                     (here ? `<br>${distLabel(ci)} away` : ""),
                      { direction: "top" })
         .bindPopup(() => popup(ci), { maxWidth: 360, minWidth: 240 })
         .addTo(layer);
@@ -266,7 +331,8 @@ function start() {
     }
     const oneDay = $("date").value !== "";
     const place = [c[1], [c[3], c[2]].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-    let html = `<div class="popup"><h3>${esc(c[0])}</h3><div class="muted">${esc(place)}</div>`;
+    let html = `<div class="popup"><h3>${esc(c[0])}</h3><div class="muted">${esc(place)}` +
+               (here ? ` · ${distLabel(ci)} away` : "") + "</div>";
     const order = [...films.keys()].sort((a, b) => M[a][0].localeCompare(M[b][0], "fr"));
     for (const mi of order) {
       const m = M[mi];
@@ -290,10 +356,16 @@ function start() {
   }
 
   function showList() {
+    // Nearest first once the visitor shared their location, else most showtimes first.
     const items = [...byCinema].sort((a, b) =>
-      b[1].length - a[1].length || C[a[0]][0].localeCompare(C[b[0]][0], "fr"));
+      (here ? metres(a[0]) - metres(b[0]) : b[1].length - a[1].length) ||
+      C[a[0]][0].localeCompare(C[b[0]][0], "fr"));
+    $("list-title").textContent = here
+      ? "Cinemas, nearest first. Click one to see it on the map."
+      : "Cinemas, by number of showtimes. Click one to see it on the map.";
     $("list").innerHTML = items.map(([ci, rows]) =>
-      `<li data-ci="${ci}"><span>${esc(C[ci][0])}<small>${esc(C[ci][3])} ${esc(C[ci][2])}</small></span>` +
+      `<li data-ci="${ci}"><span>${esc(C[ci][0])}<small>${esc(C[ci][3])} ${esc(C[ci][2])}` +
+      (here ? ` · ${distLabel(ci)}` : "") + `</small></span>` +
       `<span class="count">${rows.length}</span></li>`).join("");
   }
 
