@@ -1,0 +1,46 @@
+# MesSéances scraper in Docker, with NO Dockerfile: two ready-made images from Docker Hub.
+#   mongo   = the MongoDB database (the data is kept in the volume "mongo-data")
+#   scraper = Python 3.12: installs requirements.txt, then runs main.py once and stops
+#
+# The scraper writes to THIS local MongoDB container, not to MongoDB Atlas:
+# MONGODB_URI is written below on purpose, so no .env file and no password is needed.
+#
+#   docker compose up -d            start everything (the first time downloads the images)
+#   docker compose logs scraper     see what the scraper printed
+#   MongoDB Compass                 connect to mongodb://localhost:27018
+#   output/paris_cinema_data.xlsx   the Excel file appears in the project folder
+#   output/paris_cinema_map.html    the map: open it in a browser (needs internet for the map tiles)
+#   docker compose down             stop and remove the containers (the data stays, in "mongo-data")
+
+services:
+  mongo:
+    image: mongo:9.0
+    ports:
+      - "127.0.0.1:27018:27017"            # MongoDB Compass connects to mongodb://localhost:27018 (only from this computer)
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  scraper:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app                             # the project folder: the code, and output/ for the Excel file
+      - pip-cache:/root/.cache/pip         # keeps the downloaded packages for the next runs
+    environment:
+      MONGODB_URI: mongodb://mongo:27017   # the "mongo" container above (not Atlas)
+      MONGODB_DATABASE: cinema_database
+      TZ: Europe/Paris
+      PYTHONUNBUFFERED: "1"                # show the logs as they happen
+    command: sh -c "pip install --quiet --disable-pip-version-check --root-user-action=ignore -r requirements.txt && python main.py"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
+  pip-cache:

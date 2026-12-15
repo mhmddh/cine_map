@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MesSéances scraper in Docker</title>
+<style>
+  :root {
+    --bg: #ffffff; --text: #1f2328; --muted: #59636e; --line: #d1d9e0; --soft: #f6f8fa;
+    --accent: #0969da; --ok: #1a7f37; --ok-soft: #dafbe1; --warn: #9a6700; --warn-soft: #fff8c5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1117; --text: #e6edf3; --muted: #9198a1; --line: #3d444d; --soft: #151b23;
+      --accent: #4493f8; --ok: #3fb950; --ok-soft: #0f2e1a; --warn: #d29922; --warn-soft: #2e2510;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117; --text: #e6edf3; --muted: #9198a1; --line: #3d444d; --soft: #151b23;
+    --accent: #4493f8; --ok: #3fb950; --ok-soft: #0f2e1a; --warn: #d29922; --warn-soft: #2e2510;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.9rem; margin: 0 0 6px; }
+  p.lead { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
+  .step { border: 1px solid var(--line); border-radius: 10px; padding: 4px 20px 12px; margin: 18px 0; }
+  .step h2 { font-size: 1.2rem; margin: 14px 0 8px; display: flex; align-items: center; gap: 10px; }
+  .num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff;
+         display: inline-flex; align-items: center; justify-content: center; font-size: 0.95rem; }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.9em;
+         background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+        overflow-x: auto; font-size: 0.88rem; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  .note { background: var(--warn-soft); border-left: 4px solid var(--warn); padding: 10px 14px; border-radius: 6px; }
+  .good { background: var(--ok-soft); border-left: 4px solid var(--ok); padding: 10px 14px; border-radius: 6px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>MesSéances scraper in Docker</h1>
+<p class="lead">With Docker, you install nothing else: no Python, no MongoDB. The file
+<code>compose.yaml</code> starts 2 containers for you: <b>mongo</b> (the database) and <b>scraper</b> (Python, which
+runs <code>main.py</code> once). The scraper reads the public MesSéances API and saves the cinemas, movies and
+upcoming showtimes of Paris &amp; Île-de-France (from now to 7 days ahead; past and closed showtimes are skipped), in MongoDB and in an Excel file, and draws them on a
+map.</p>
+
+<p class="note">The scraper writes to the <b>mongo container on your computer</b>, not to a cloud database: no
+<code>.env</code> file and no password are needed. You need an internet connection, to reach
+<a href="https://messeances.fr/">messeances.fr</a>.</p>
+
+<div class="step">
+<h2><span class="num">1</span> Install Docker Desktop</h2>
+<p>Download it from <a href="https://www.docker.com/products/docker-desktop/">docker.com/products/docker-desktop</a>,
+install it (keep the default options), and open it. Wait until it says <b>"Engine running"</b>.</p>
+<p class="note">Docker Desktop must be open every time you use Docker.</p>
+</div>
+
+<div class="step">
+<h2><span class="num">2</span> Install MongoDB Compass</h2>
+<p>Compass is a window to look inside MongoDB. Download it from
+<a href="https://www.mongodb.com/try/download/compass">mongodb.com/try/download/compass</a> and install it.</p>
+</div>
+
+<div class="step">
+<h2><span class="num">3</span> Open a terminal in the project folder</h2>
+<p>Unzip <code>messeances_scraper_docker.zip</code>. In VS Code: right-click the folder
+<code>messeances_scraper</code> → <b>Open in Integrated Terminal</b>.</p>
+</div>
+
+<div class="step">
+<h2><span class="num">4</span> Start</h2>
+<pre><code>docker compose up -d</code></pre>
+<p>It starts the 2 containers in the background (<code>-d</code>). The <b>first time</b>, Docker downloads the
+images <code>mongo:9.0</code> and <code>python:3.12-slim</code> (about 1.8 GB together). With a fast connection
+that takes under a minute; with a slow one, a few minutes.</p>
+</div>
+
+<div class="step">
+<h2><span class="num">5</span> Check that it runs</h2>
+<p>In Docker Desktop, open <b>Containers</b> → <code>messeances_scraper</code>:</p>
+<ul>
+  <li><b>mongo</b>: running (green). It stays on.</li>
+  <li><b>scraper</b>: runs for about 1 minute, then stops. It first installs the Python packages, then calls the
+    API slowly (about 1 request per second). <code>Exited (0)</code> = it worked.</li>
+</ul>
+</div>
+
+<div class="step">
+<h2><span class="num">6</span> Read what the scraper did</h2>
+<pre><code>docker compose logs scraper</code></pre>
+<pre><code>MesSéances scraper - Paris &amp; Île-de-France
+Upcoming showtimes from 2026-12-11 20:55 to 2026-12-18 20:55 (past and closed ones skipped)
+
+1/6 Cinemas
+    195 cinemas found
+2/6 Movies
+    452 movies in the catalog
+3/6 Showtimes
+    2026-12-11: 518 upcoming showtimes (3791 past/closed skipped)
+    2026-12-12: 4634 upcoming showtimes (118 past/closed skipped)
+    ...
+    2026-12-18: 958 upcoming showtimes (242 past/closed skipped)
+    21599 upcoming showtimes, 412 movies, 0 unlinked showtimes
+4/6 MongoDB
+    cinemas: 195 inserted, 0 updated
+    movies: 412 inserted, 0 updated
+    showtimes: 21599 inserted, 0 updated
+5/6 Excel
+    saved /app/output/paris_cinema_data.xlsx
+6/6 Map
+    saved /app/output/paris_cinema_map.html (194 cinemas on the map, 1 without a location)</code></pre>
+<p>The numbers depend on the day you run it: cinemas change their programmes every week.</p>
+</div>
+
+<div class="step">
+<h2><span class="num">7</span> See the data in MongoDB Compass</h2>
+<ol>
+  <li>Open Compass, click <b>Add new connection</b>.</li>
+  <li>Type <code>mongodb://localhost:27018</code> and click <b>Connect</b>.</li>
+  <li>Open the database <b>cinema_database</b>:
+    <ul>
+      <li><b>cinemas</b>: one document per cinema (195): name, address, city, postal code;</li>
+      <li><b>movies</b>: one document per movie (488): title, original title, poster, duration, genre;</li>
+      <li><b>showtimes</b>: one document per showtime (30,909): cinema, movie, date, time, language, format
+        and booking link.</li>
+    </ul></li>
+</ol>
+</div>
+
+<div class="step">
+<h2><span class="num">8</span> Open the Excel file</h2>
+<p>The file <code>output/paris_cinema_data.xlsx</code> appears in the project folder. It has 3 sheets:
+<b>Cinemas</b>, <b>Movies</b> and <b>Showtimes</b>. In <b>Showtimes</b>, the booking links are clickable.</p>
+</div>
+
+<div class="step">
+<h2><span class="num">9</span> Open the map</h2>
+<p>Double-click <code>output/paris_cinema_map.html</code>: it opens in your browser (it needs internet for the
+map background).</p>
+<ul>
+  <li>Each pink circle is a cinema; the bigger the circle, the more showtimes it has that day.</li>
+  <li>Click a circle: you see its movies and, under each one, the times with the language (VF, VOSTFR...).
+    Click a time to open the booking page.</li>
+  <li>On the left: search a movie, choose the day, a time range (From / To) and a language. The circles and the
+    list of cinemas update at once. Click a cinema in the list to fly to it on the map.</li>
+</ul>
+</div>
+
+<div class="step">
+<h2><span class="num">10</span> Stop</h2>
+<pre><code>docker compose down</code></pre>
+<p>It stops and removes the 2 containers. <b>The data stays</b> (Docker keeps it for the next time).</p>
+</div>
+
+<div class="step">
+<h2><span class="num">11</span> Run it again</h2>
+<p>Do steps 4 to 10 again. If you run it again <b>the same day</b>, the log says
+<code>0 inserted, 30909 updated</code> and the counts in Compass do not change: nothing is duplicated.
+<b>Tomorrow</b>, the showtimes of the new day are added and the others are updated. The scraper never deletes
+anything.</p>
+<div class="good">To scrape more or fewer days: in <code>main.py</code>, change the line <code>DAYS = 7</code>,
+then start again.</div>
+</div>
+
+</main>
+</body>
+</html>

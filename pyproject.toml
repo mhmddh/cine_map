@@ -1,0 +1,18 @@
+# MesSéances scraper: a standalone uv project with its own Python, lock file (uv.lock) and environment (.venv).
+#
+#   uv sync            create .venv in this folder and install the packages below
+#   uv run main.py     run the scraper (installs the packages first if needed)
+
+[project]
+name = "messeances-scraper"
+version = "1.0.0"
+description = "Scrape Paris & Île-de-France cinema showtimes from messeances.fr into MongoDB and Excel."
+requires-python = ">=3.11"
+dependencies = [
+    "requests==2.34.2",         # call the MesSéances JSON API
+    "pymongo==4.20.0",          # save to MongoDB Atlas
+    "python-dotenv==1.2.4",     # read MONGODB_URI from .env
+    "pandas==3.1.1",            # build the Excel tables
+    "openpyxl==3.1.5",          # write and format the .xlsx file
+    "tzdata==2026.6",           # time zone data for Europe/Paris (Windows has none built in)
+]

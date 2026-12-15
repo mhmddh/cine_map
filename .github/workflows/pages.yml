@@ -1,0 +1,50 @@
+# Scrapes MesSéances every morning and publishes the map on GitHub Pages.
+# MongoDB is skipped here: no MONGODB_URI is set, so main.py only builds the files.
+
+name: Scrape and publish the map
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # every day at 05:00 UTC
+  workflow_dispatch:       # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Run the scraper
+        run: uv run --frozen main.py
+
+      - name: Build the site folder
+        run: |
+          mkdir -p site
+          cp output/paris_cinema_map.html site/index.html
+          cp output/paris_cinema_data.xlsx site/
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
